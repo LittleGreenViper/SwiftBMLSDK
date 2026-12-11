@@ -62,7 +62,7 @@ final class SwiftBMLSDK_RegressionTests: XCTestCase {
         let wireKeys = ["wheelchair_accessible", "is_open", "is_closed"]
         let exportKeys = ["wheelchairAccessible", "isOpen", "isClosed"]
         for mask in 0..<8 {
-            var fields: [String: Any] = [:]
+            var fields: [String: Any] = ["physical_address": ["street": "Main St"]]
             for index in 0..<3 where mask & (1 << index) != 0 { fields[wireKeys[index]] = true }
             let parser = try XCTUnwrap(SwiftBMLSDK_Parser(jsonData: page([record(fields)]), specification: .init()))
             let value = try XCTUnwrap(parser.meetings.first)
@@ -79,7 +79,8 @@ final class SwiftBMLSDK_RegressionTests: XCTestCase {
     func testMeetingFlagsUnknownFalseAndMalformedTypes() throws {
         let keys = ["wheelchair_accessible", "is_open", "is_closed"]
         for input in [NSNull(), false] as [Any] {
-            let fields = Dictionary(uniqueKeysWithValues: keys.map { ($0, input) })
+            var fields = Dictionary(uniqueKeysWithValues: keys.map { ($0, input) })
+            fields["physical_address"] = ["street": "Main St"]
             let parser = try XCTUnwrap(SwiftBMLSDK_Parser(jsonData: page([record(fields)]), specification: .init()))
             let value = try XCTUnwrap(parser.meetings.first)
             let expected: Bool? = input is NSNull ? nil : false
@@ -97,7 +98,7 @@ final class SwiftBMLSDK_RegressionTests: XCTestCase {
                 XCTAssertEqual(parser.meetings.count, 1, "Invalid flag: \(key) = \(invalid)")
             }
         }
-        let legacy = try meeting(["formats": [
+        let legacy = try meeting(["physical_address": ["street": "Main St"], "formats": [
             ["key": "O", "name": "Open", "id": 1],
             ["key": "WC", "name": "Wheelchair", "id": 2],
             ["key": "C", "name": "Closed", "id": 3]
@@ -106,6 +107,45 @@ final class SwiftBMLSDK_RegressionTests: XCTestCase {
         XCTAssertNil(legacy.wheelchairAccessible)
         XCTAssertNil(legacy.isOpen)
         XCTAssertNil(legacy.isClosed)
+    }
+
+    func testWheelchairAccessRequiresAPhysicalVenue() throws {
+        let formats: [[String: Any]] = [
+            ["id": 1, "key": "A", "name": "Acceso", "world_id": "WCHR"],
+            ["id": 2, "key": "WC ♿", "name": "Wheelchair"], // Hamilton Noon Virtual, legacy import
+            ["id": 3, "key": "WC", "name": "Women's Circle", "world_id": "OTHER"],
+            ["id": 4, "key": "VM", "name": "Virtual Meeting", "world_id": ""],
+            ["id": 5, "key": "R", "name": "Wheelchair", "world_id": ""],
+            ["id": 6, "key": "WC", "name": "Weekly Check-in"]
+        ]
+        let online: [String: Any] = ["formats": formats, "wheelchair_accessible": true, "is_open": true]
+        // Coordinates and the BMLT placeholder can occur on purely virtual records.
+        for venue: [String: Any] in [
+            [:],
+            ["latitude": 40.0, "longitude": -74.0, "physical_address": ["street": "  "]],
+            ["latitude": 34.23596, "longitude": -118.56352, "physical_address": ["street": "NAWS"]]
+        ] {
+            let value = try meeting(online.merging(venue) { _, new in new })
+            XCTAssertEqual(value.meetingType, .virtual)
+            XCTAssertNil(value.wheelchairAccessible)
+            XCTAssertEqual(value.isOpen, true)
+            XCTAssertEqual(value.formats.map(\.key), ["VM", "WC", "WC"])
+            XCTAssertEqual(Set(value.formats.map(\.id)), ["3", "4", "6"])
+            let exported = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+            XCTAssertNil(exported["wheelchairAccessible"])
+            XCTAssertNil(exported["format-1"])
+            XCTAssertNil(exported["format-2"])
+            XCTAssertNotNil(exported["format-3"])
+        }
+        var physical = online
+        physical["physical_address"] = ["street": "Main St"]
+        for type in [Meeting.MeetingType.hybrid, .inPerson] {
+            if type == .inPerson { physical["virtual_information"] = [:] as [String: String] }
+            let value = try meeting(physical)
+            XCTAssertEqual(value.meetingType, type)
+            XCTAssertEqual(value.wheelchairAccessible, true)
+            XCTAssertEqual(Set(value.formats.map(\.id)), ["1", "2", "3", "4", "5", "6"])
+        }
     }
 
     /// Opt-in smoke test; ordinary test runs never depend on the network or stable live IDs.
@@ -131,7 +171,7 @@ final class SwiftBMLSDK_RegressionTests: XCTestCase {
             let value = try XCTUnwrap(parser.meetings.first {
                 $0.serverID == row["server_id"] as? Int && $0.localMeetingID == row["meeting_id"] as? Int
             })
-            XCTAssertEqual(value.wheelchairAccessible, row["wheelchair_accessible"] as? Bool)
+            XCTAssertEqual(value.wheelchairAccessible, value.inPersonAddress == nil ? nil : row["wheelchair_accessible"] as? Bool)
             XCTAssertEqual(value.isOpen, row["is_open"] as? Bool)
             XCTAssertEqual(value.isClosed, row["is_closed"] as? Bool)
         }

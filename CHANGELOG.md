@@ -1,3 +1,7 @@
+**1.5.8** *December 11, 2026*
+
+- Filtering out the WLCHR code format for pure virtual meetings.
+
 **1.5.7** *October 23, 2026*
 
 - Added public optional `wheelchairAccessible`, `isOpen`, and `isClosed` meeting properties for LGV_MeetingServer 1.6.1. Missing fields and JSON null remain unknown, older responses remain compatible, and explicit false values and conflicting open/closed assertions are preserved. Flags are never inferred from display formats.

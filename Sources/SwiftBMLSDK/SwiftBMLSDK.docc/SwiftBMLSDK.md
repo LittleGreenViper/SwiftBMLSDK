@@ -47,10 +47,15 @@ does not mean inaccessible; missing open/closed status does not assert its oppos
 Explicit Boolean `false` is retained if supplied. Invalid types, including numeric
 or string booleans, cause the meeting record to be skipped.
 
-The three flags are independent: `isOpen` and `isClosed` can both be true when
-upstream data conflicts. They are independent of venue type, and are never inferred
-from localized display `formats` such as `O`, `C`, or `WC`. Existing format objects
-and composite meeting identity remain unchanged.
+Meetings without a physical venue always have `wheelchairAccessible == nil`.
+Their `formats` omit wheelchair access entries identified by BMLT World ID
+`WCHR`. For older imports without World IDs, the parser recognizes common
+wheelchair codes and labels, including `WC ♿`. Custom codes in other languages
+require a fresh import with World IDs for reliable identification.
+
+Meetings with a physical venue retain the source's accessibility assertion.
+Attendance applies to all venues. Both `isOpen` and `isClosed` can be true when
+upstream data conflicts. Only explicit server flags supply these assertions.
 
 ```swift
 let confirmedAccessible = results.meetings.filter { $0.wheelchairAccessible == true }

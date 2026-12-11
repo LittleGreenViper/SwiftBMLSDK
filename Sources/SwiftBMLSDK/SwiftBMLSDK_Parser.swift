@@ -672,12 +672,24 @@ public struct SwiftBMLSDK_Parser: Encodable {
 
             /* ############################################# */
             /**
-             Parses raw format data, substituting empty text or ID 0 for missing fields.
-             
-             - parameter inDictionary: A simple String-keyed dictionary of partly-parsed values.
+             Parses a display format, omitting wheelchair access when the meeting has no physical venue.
              */
-            internal init(_ inDictionary: [String: Any]) {
+            fileprivate init?(_ inDictionary: [String: Any], hasPhysicalVenue: Bool) {
                 self.init(key: (inDictionary["key"] as? String) ?? "", name: (inDictionary["name"] as? String) ?? "", description: (inDictionary["description"] as? String) ?? "", language: (inDictionary["language"] as? String) ?? "", id: String((inDictionary["id"] as? Int) ?? 0))
+                if !hasPhysicalVenue {
+                    let worldID = (inDictionary["world_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let wheelchairFormat = worldID.isEmpty ? hasWheelchairDisplayFormat : worldID.uppercased() == "WCHR"
+                    if wheelchairFormat { return nil }
+                }
+            }
+
+            /// Formats without a World ID can still explicitly describe wheelchair access.
+            private var hasWheelchairDisplayFormat: Bool {
+                let code = key.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let label = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return (code == "WC" && label.isEmpty) || code == "WCHR" || code.unicodeScalars.contains("♿")
+                    || ["wheelchair", "wheelchair accessible", "handicapped accessible"].contains(label)
+                    || description.caseInsensitiveCompare("This meeting is wheelchair accessible.") == .orderedSame
             }
 
             // MARK: Public Instance Properties
@@ -827,7 +839,6 @@ public struct SwiftBMLSDK_Parser: Encodable {
                           CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
                 }
             }
-            self.wheelchairAccessible = inDictionary["wheelchair_accessible"] as? Bool
             self.isOpen = inDictionary["is_open"] as? Bool
             self.isClosed = inDictionary["is_closed"] as? Bool
 
@@ -839,8 +850,6 @@ public struct SwiftBMLSDK_Parser: Encodable {
             
             let durationTemp = inDictionary["duration"] as? Int ?? 3600 // One hour default.
             self.duration = (0..<86400).contains(durationTemp) ? TimeInterval(durationTemp) : TimeInterval(3600)    // Can't be greater than 24 hours.
-
-            self.formats = (inDictionary["formats"] as? [[String: Any]] ?? []).compactMap { Format($0) }.sorted()
 
             self.name = ((inDictionary["name"] as? String)?._decodedMeetingText ?? "")
 
@@ -893,6 +902,12 @@ public struct SwiftBMLSDK_Parser: Encodable {
                 self.locationInfo = nil
                 self.inPersonVenueName = nil
             }
+
+            let hasPhysicalVenue = inPersonAddress != nil
+            self.wheelchairAccessible = hasPhysicalVenue ? inDictionary["wheelchair_accessible"] as? Bool : nil
+            self.formats = (inDictionary["formats"] as? [[String: Any]] ?? []).compactMap {
+                Format($0, hasPhysicalVenue: hasPhysicalVenue)
+            }.sorted()
 
             if let virtualMeetingInfo = inDictionary["virtual_information"] as? [String: String] {
                 var splitsville = (virtualMeetingInfo["url"] ?? "").split(separator: "#@-@#")
@@ -1120,7 +1135,7 @@ public struct SwiftBMLSDK_Parser: Encodable {
         
         /* ################################################# */
         /**
-         The meeting formats, sorted by their keys.
+         The meeting formats, sorted by key. Meetings without a physical venue omit wheelchair access formats.
          */
         public let formats: [Format]
 
@@ -1128,9 +1143,8 @@ public struct SwiftBMLSDK_Parser: Encodable {
 
         /* ################################################# */
         /**
-         The server's explicit wheelchair accessibility assertion. Nil means unknown,
-         including older responses; it does not mean inaccessible. Explicit false is retained.
-         This is independent of venue type and is never inferred from display formats.
+         The server's wheelchair accessibility assertion for the physical venue. Nil when the
+         meeting has no physical venue or the source omits the assertion. A venue can explicitly report false.
          */
         public let wheelchairAccessible: Bool?
 

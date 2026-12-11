@@ -195,7 +195,14 @@ class SwiftBMLSDK_TestCase: XCTestCase {
                    let description = (format["description"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                    let language = (format["language"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                    let id = format["id"] as? Int {
-                    guard let currentFormat = inMeeting.formats.first(where: { $0.id == String(id) }) else {
+                    let currentFormat = inMeeting.formats.first { $0.id == String(id) }
+                    // These are the wheelchair format names on virtual records in the bundled legacy dump.
+                    if inMeeting.meetingType == .virtual,
+                       ["Wheelchair", "Wheelchair Accessible", "Handicap Assess", "Handicapped accessible"].contains(name) {
+                        XCTAssertNil(currentFormat)
+                        return
+                    }
+                    guard let currentFormat else {
                         XCTFail("Missing format \(id)")
                         return
                     }

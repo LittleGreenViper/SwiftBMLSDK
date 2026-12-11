@@ -58,9 +58,10 @@ LGV_MeetingServer 1.6.1 currently emits true or omits each field.
   distinction across consumer mappings and persistence.
 - Open and closed are independent assertions. Missing open does not mean closed,
   and missing closed does not mean open. Both may be true; retain the conflict.
-- Accessibility is independent of attendance status and venue type.
-- Do not infer flags from display format keys, names, descriptions, or localized
-  labels such as O, C, or WC. Existing `formats` are unchanged.
+- Meetings without a physical venue omit the accessibility assertion and wheelchair
+  access formats. Attendance flags apply to every venue type.
+- Only explicit server flags supply assertions. The parser uses per-format World IDs
+  to recognize wheelchair formats, with a display-code fallback for older imports.
 - Invalid types, including numeric 0/1 and string booleans, cause the SDK parser to
   skip the malformed meeting record. Do not introduce permissive coercion upstream.
 - Meeting identity remains the server/meeting pair, exposed as the SDK composite
